@@ -52,8 +52,8 @@ android {
         applicationId = "com.kaoyan.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 7
-        versionName = "4.6"
+        versionCode = 8
+        versionName = "4.7"
     }
 
     signingConfigs {

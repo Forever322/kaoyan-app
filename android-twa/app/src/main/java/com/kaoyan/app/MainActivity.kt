@@ -72,8 +72,10 @@ class MainActivity : ComponentActivity() {
 private val BrandBackground = Color(0xFF071525)
 
 private const val TAG = "KaoyanApp"
-private const val APP_URL = "https://kaoyan.dfnbxjj688.xyz/"
-private const val FALLBACK_URL = "file:///android_asset/index.html"
+// 内置资源优先：APK 完全离线可用，不再依赖线上站点存活
+private const val LOCAL_URL = "file:///android_asset/index.html"
+// 线上站点兜底：需要 /api（登录、收藏、学习统计）时才有意义
+private const val REMOTE_URL = "https://kaoyan.dfnbxjj688.xyz/"
 
 @Composable
 private fun WebViewHolder(
@@ -166,13 +168,18 @@ private fun createWebView(
                 error: WebResourceError?,
             ) {
                 if (request.isForMainFrame) {
-                    Log.e(TAG, "Main frame error: ${error?.description}")
-                    val html = "<!DOCTYPE html><html><head>" +
-                        "<meta charset='utf-8'>" +
-                        "<meta name='viewport' content='width=device-width,initial-scale=1'>" +
-                        "</head><body style='padding:40px;font-family:sans-serif;text-align:center;'>" +
-                        "<h2>加载失败</h2><p>请重新打开应用</p></body></html>"
-                    view.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+                    Log.e(TAG, "Main frame error: ${error?.description} url=${request.url}")
+                    if (request.url.toString().startsWith("file:")) {
+                        // 内置资源异常时退回线上站点，避免直接白屏
+                        view.loadUrl(REMOTE_URL)
+                    } else {
+                        val html = "<!DOCTYPE html><html><head>" +
+                            "<meta charset='utf-8'>" +
+                            "<meta name='viewport' content='width=device-width,initial-scale=1'>" +
+                            "</head><body style='padding:40px;font-family:sans-serif;text-align:center;'>" +
+                            "<h2>加载失败</h2><p>请重新打开应用</p></body></html>"
+                        view.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+                    }
                 } else {
                     Log.w(TAG, "Sub-resource error (ignored): ${request.url}")
                 }
@@ -224,23 +231,16 @@ private fun createWebView(
         // 清除旧缓存，确保加载最新本地文件
         webView.clearCache(true)
 
-        // 加载本地页面
+        // 加载内置页面（离线可用），线上仅作兜底
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
         } else {
-            webView.loadUrl(APP_URL)
+            webView.loadUrl(LOCAL_URL)
         }
 
         onWebViewReady(webView)
     } catch (e: Exception) {
         Log.e(TAG, "Fatal error in createWebView", e)
-        try {
-            webView.context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(FALLBACK_URL))
-            )
-        } catch (ex: Exception) {
-            Log.e(TAG, "Fallback also failed", ex)
-        }
         // WebView 的 context 即宿主 Activity，致命错误时关闭
         (webView.context as? android.app.Activity)?.finish()
     }

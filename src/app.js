@@ -3572,7 +3572,7 @@ function renderPracticeProgress() {
   }
   updateWrongAnalysis();
 }
-const LOCAL_VERSION = '4.6';
+const LOCAL_VERSION = '4.7';
 const UPDATE_CHECK_URL = 'https://forever322.github.io/kaoyan-app/version.json';
 const DISMISSED_KEY = 'update_dismissed_v';
 const isAndroid = /Android/i.test(navigator.userAgent);
