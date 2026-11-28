@@ -1,6 +1,85 @@
 import { EXAM_SUBJECTS, EXAM_CHAPTERS } from '../data/exam-data.js';
 import { QUESTION_BANK, BANK_TOTAL } from '../data/exam-papers.js';
+import {
+  ONEPAGER_POINTS,
+  ONEPAGER_SECTIONS,
+  ONEPAGER_STATS,
+  questionsOfPoint,
+} from '../data/politics-onepager.js';
 import { renderQuizPanel } from './quiz-panel.js';
+
+/** 考点卡搜索文本：标题、要点、助记、编号都能搜到 */
+function pointSearchText(point) {
+  return [point.no, point.title, point.section, point.memo || '', ...point.points]
+    .join(' ')
+    .toLowerCase();
+}
+
+function renderPointCard(point) {
+  const count = questionsOfPoint(point.no).length;
+  return `
+    <article class="exam-onepager-card" data-point-no="${point.no}" data-search="${pointSearchText(point)}">
+      <header class="exam-onepager-card-head">
+        <span class="exam-onepager-no">${String(point.no).padStart(3, '0')}</span>
+        <strong>${point.title}</strong>
+        <button type="button" class="exam-onepager-drill" data-action="drill-point" data-point-no="${point.no}">
+          刷 ${count} 题
+        </button>
+      </header>
+      <ul class="exam-onepager-points">
+        ${point.points.map((line) => `<li>${line}</li>`).join('')}
+      </ul>
+      ${point.memo ? `<p class="exam-onepager-memo">助记：${point.memo}</p>` : ''}
+      <small class="exam-onepager-page">知识点手册 P${point.page}</small>
+    </article>
+  `;
+}
+
+function renderOnepagerPanel() {
+  const groups = ONEPAGER_SECTIONS.map((section, index) => {
+    const points = ONEPAGER_POINTS.filter(
+      (p) => p.chapter === section.chapter && p.section === section.section,
+    );
+    const count = points.reduce((sum, p) => sum + questionsOfPoint(p.no).length, 0);
+    return `
+      <details class="exam-onepager-group" data-section-key="${section.key}" ${index === 0 ? 'open' : ''}>
+        <summary class="exam-onepager-group-summary">
+          <span>${section.label}</span>
+          <em>${points.length} 个考点 · ${count} 题</em>
+        </summary>
+        <div class="exam-onepager-cards">
+          ${points.map(renderPointCard).join('')}
+        </div>
+      </details>
+    `;
+  }).join('');
+
+  return `
+    <section class="exam-onepager" id="politicsOnepager" aria-label="一页纸考点速览">
+      <button type="button" class="exam-onepager-toggle" id="onepagerToggle" data-action="toggle-onepager" aria-expanded="false">
+        <b>🎴</b>
+        <span>
+          <strong>一页纸 · 考点速览</strong>
+          <small>《27考研政治一页纸·知识点手册》${ONEPAGER_STATS.points} 个考点 · ${ONEPAGER_STATS.questions} 道配套题</small>
+        </span>
+        <em class="exam-onepager-arrow">展开</em>
+      </button>
+      <div class="exam-onepager-body hidden" id="onepagerBody">
+        <div class="exam-onepager-toolbar">
+          <div class="exam-onepager-filters" id="onepagerFilters">
+            <button type="button" class="exam-onepager-chip is-active" data-onepager-section="all">全部</button>
+            ${ONEPAGER_SECTIONS.map((s) => `<button type="button" class="exam-onepager-chip" data-onepager-section="${s.key}">${s.section}</button>`).join('')}
+          </div>
+          <input type="search" id="onepagerSearch" class="exam-onepager-search" placeholder="搜考点关键词，如 遵义、货币、资本积累" aria-label="搜索政治考点" />
+        </div>
+        <div class="exam-onepager-list" id="onepagerList">
+          ${groups}
+        </div>
+        <p class="exam-onepager-empty hidden" id="onepagerEmpty">没有匹配的考点，换个关键词试试</p>
+      </div>
+    </section>
+  `;
+}
 
 function renderSubjectTabs(activeSubject) {
   return EXAM_SUBJECTS.map(s => `
@@ -96,10 +175,11 @@ function renderSubjectPanel(subjectId, hidden) {
           ).join('')}
         </div>
       </div>
+      ${subjectId === 'politics' ? renderOnepagerPanel() : ''}
       ${renderQuizPanel(subjectId, {
         startTitle: `共 ${total} 道题`,
         startHint: '按章节或知识点筛选后作答',
-        startIcon: '📐',
+        startIcon: subjectId === 'politics' ? '政' : '📐',
       })}
     </div>
   `;

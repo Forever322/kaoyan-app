@@ -50,6 +50,14 @@ import {
   removeFavoriteById,
 } from './favorites-api.js';
 import { QUESTION_BANK, RECENT_EXAM_YEARS, PAPER_SUBJECTS, getPaper, getPaperMeta, isObjective } from './data/exam-papers.js';
+import {
+  canSubmitSelection,
+  formatSelection,
+  isAnswerCorrect,
+  isMultipleChoice,
+  normalizeSelection,
+} from './data/quiz-grade.js';
+import { ONEPAGER_POINTS } from './data/politics-onepager.js';
 
 function bootstrapApp() {
   initStudyTheme();
@@ -2435,6 +2443,8 @@ const _quizState = {};
 // 以下两个筛选只对专项练习生效，按科目存
 const _chapterFilter = { math: 'all', politics: 'all', english: 'all' };
 const _topicFilter = { math: new Set(), politics: new Set(), english: new Set() };
+// 一页纸考点速览里的「刷本考点」：按考点编号筛题，与章节/知识点筛选互斥
+const _pointFilter = { math: new Set(), politics: new Set(), english: new Set() };
 
 // 错题复习模式：置入后 getFilteredQuestions 返回这批题而非题库
 const _mistakeReviewQuestions = {};
@@ -2465,6 +2475,10 @@ function getFilteredQuestions(subject, scope = _quizScope) {
   if (scope === SCOPE_EXAM) return getPaper(_examYear, subject);
 
   let all = QUIZ_BANK[subject] || [];
+  const points = _pointFilter[subject];
+  if (points && points.size > 0) {
+    return all.filter(q => points.has(q.pointNo));
+  }
   const chapterFilter = _chapterFilter[subject] || 'all';
   if (chapterFilter !== 'all') {
     all = all.filter(q => q.chapter === chapterFilter);
@@ -2497,6 +2511,7 @@ function drillPanel(subject) {
 
 function enterTopicSelectMode(subject) {
   _topicFilter[subject] = new Set();
+  _pointFilter[subject] = new Set();
   const panel = document.getElementById(`topicSelectPanel_${subject}`);
   if (panel) {
     panel.classList.remove('hidden');
@@ -2692,7 +2707,17 @@ function initExamSystem() {
           chip.classList.add('is-active');
         }
         _chapterFilter[subject] = chip.dataset.chapterAll === 'true' ? 'all' : (chip.dataset.chapterName || 'all');
+        // 章节筛选与「刷本考点」互斥，点章节即退出单考点模式
+        _pointFilter[subject] = new Set();
         refreshDrillStart(subject);
+        return;
+      }
+
+      const onepagerChip = e.target.closest('[data-onepager-section]');
+      if (onepagerChip) {
+        document.querySelectorAll('#onepagerFilters .exam-onepager-chip').forEach(c => c.classList.remove('is-active'));
+        onepagerChip.classList.add('is-active');
+        filterOnepager({ section: onepagerChip.dataset.onepagerSection || 'all' });
         return;
       }
 
@@ -2703,6 +2728,12 @@ function initExamSystem() {
       }
 
       handleQuizClick(e, SCOPE_DRILL);
+    });
+
+    // 考点速览的关键词搜索
+    drillScreen.addEventListener('input', (e) => {
+      if (!e.target.closest('#onepagerSearch')) return;
+      filterOnepager({ keyword: e.target.value });
     });
   }
 }
@@ -2722,7 +2753,8 @@ function handleQuizClick(e, scope) {
   const actionBtn = e.target.closest('[data-action]');
   if (actionBtn) {
     const container = actionBtn.closest('.exam-quiz-container');
-    const subject = container?.dataset.subject || currentSubject(scope);
+    const onepagerHost = actionBtn.closest('#politicsOnepager');
+    const subject = container?.dataset.subject || (onepagerHost ? 'politics' : currentSubject(scope));
     _quizScope = scope;
     const action = actionBtn.dataset.action;
     if (action === 'start-quiz') startQuiz(subject);
@@ -2731,12 +2763,21 @@ function handleQuizClick(e, scope) {
     else if (action === 'retry-quiz') retryQuiz(subject);
     else if (action === 'review-mistakes') reviewMistakes(subject);
     else if (action === 'reveal-solution') revealSolution(subject);
-    else if (action === 'start-topic-quiz') {
+    else if (action === 'toggle-onepager') toggleOnepager();
+    else if (action === 'drill-point') {
+      const pointNo = parseInt(actionBtn.dataset.pointNo, 10);
+      if (!Number.isNaN(pointNo)) drillByPoint(subject, pointNo);
+    } else if (action === 'submit-multi') {
+      const picked = Array.from(container?.querySelectorAll('.exam-quiz-option.is-selected') || [])
+        .map(btn => btn.dataset.option);
+      handleAnswer(subject, picked);
+    } else if (action === 'start-topic-quiz') {
       const panel = document.getElementById(`topicSelectPanel_${subject}`);
       if (!panel) return;
       const checked = panel.querySelectorAll('input[type="checkbox"]:checked');
       _topicFilter[subject] = new Set(Array.from(checked).map(cb => cb.dataset.topic));
       if (_topicFilter[subject].size === 0) return;
+      _pointFilter[subject] = new Set();
       const panelEl = document.getElementById(`topicSelectPanel_${subject}`);
       if (panelEl) panelEl.classList.add('hidden');
       const subjectPanel = drillPanel(subject);
@@ -2766,9 +2807,78 @@ function handleQuizClick(e, scope) {
     const container = optionBtn.closest('.exam-quiz-container');
     const subject = container?.dataset.subject || currentSubject(scope);
     _quizScope = scope;
-    if (getQuizState(subject).answered) return;
+    const st = getQuizState(subject);
+    if (st.answered) return;
+    const question = getFilteredQuestions(subject)[st.index];
+    // 多选题：点选项只做勾选，选够两项后点「提交答案」才判分
+    if (isMultipleChoice(question)) {
+      optionBtn.classList.toggle('is-selected');
+      const picked = Array.from(container.querySelectorAll('.exam-quiz-option.is-selected')).map(btn => btn.dataset.option);
+      const submitBtn = container.querySelector('.exam-quiz-submit');
+      if (submitBtn) submitBtn.disabled = !canSubmitSelection(question, picked);
+      return;
+    }
     handleAnswer(subject, optionBtn.dataset.option);
   }
+}
+
+// ========== 一页纸考点速览 ==========
+
+function toggleOnepager(open) {
+  const body = document.getElementById('onepagerBody');
+  const toggle = document.getElementById('onepagerToggle');
+  if (!body) return;
+  const nextOpen = open === undefined ? body.classList.contains('hidden') : open;
+  body.classList.toggle('hidden', !nextOpen);
+  toggle?.setAttribute('aria-expanded', String(nextOpen));
+  const arrow = toggle?.querySelector('.exam-onepager-arrow');
+  if (arrow) arrow.textContent = nextOpen ? '收起' : '展开';
+}
+
+/** 考点卡按分区与关键词过滤；分组里没有可见卡片就整组隐藏 */
+function filterOnepager({ section, keyword } = {}) {
+  const list = document.getElementById('onepagerList');
+  if (!list) return;
+  const activeChip = document.querySelector('#onepagerFilters .exam-onepager-chip.is-active');
+  const sectionKey = section !== undefined ? section : (activeChip?.dataset.onepagerSection || 'all');
+  const searchEl = document.getElementById('onepagerSearch');
+  const kw = String(keyword !== undefined ? keyword : (searchEl?.value || '')).trim().toLowerCase();
+
+  let matched = 0;
+  list.querySelectorAll('.exam-onepager-card').forEach(card => {
+    const groupKey = card.closest('.exam-onepager-group')?.dataset.sectionKey;
+    const inSection = sectionKey === 'all' || groupKey === sectionKey;
+    const hitKeyword = !kw || (card.dataset.search || '').includes(kw);
+    const visible = inSection && hitKeyword;
+    card.classList.toggle('hidden', !visible);
+    if (visible) matched += 1;
+  });
+
+  list.querySelectorAll('.exam-onepager-group').forEach(group => {
+    const visible = group.querySelectorAll('.exam-onepager-card:not(.hidden)').length;
+    group.classList.toggle('hidden', visible === 0);
+    if (visible > 0 && (kw || sectionKey !== 'all')) group.setAttribute('open', '');
+  });
+
+  document.getElementById('onepagerEmpty')?.classList.toggle('hidden', matched > 0);
+}
+
+/** 「刷本考点」：只刷这个考点对应的题目 */
+function drillByPoint(subject, pointNo) {
+  const point = ONEPAGER_POINTS.find(p => p.no === pointNo);
+  _quizScope = SCOPE_DRILL;
+  _activeSubject[SCOPE_DRILL] = subject;
+  clearMistakeReview(subject, SCOPE_DRILL);
+  _chapterFilter[subject] = 'all';
+  _topicFilter[subject] = new Set();
+  _pointFilter[subject] = new Set([pointNo]);
+
+  const panel = drillPanel(subject);
+  panel?.querySelectorAll('.exam-chapter-chip').forEach((chip, i) => chip.classList.toggle('is-active', i === 0));
+  toggleOnepager(false);
+  refreshDrillStart(subject, point ? `考点${String(pointNo).padStart(3, '0')} ·` : '共');
+  startQuiz(subject);
+  getQuizContainer(subject, SCOPE_DRILL)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function switchDrillSubject(subject, { keepReview = false } = {}) {
@@ -2777,6 +2887,7 @@ function switchDrillSubject(subject, { keepReview = false } = {}) {
   // 错题复习列表优先级高于章节/知识点筛选，不清掉的话专项练习会只剩上次的错题
   if (!keepReview) clearMistakeReview(subject, SCOPE_DRILL);
   _chapterFilter[subject] = 'all';
+  _pointFilter[subject] = new Set();
   const wasTopicMode = isTopicSelectModeActive();
   _topicFilter[subject] = new Set();
   if (wasTopicMode) enterTopicSelectMode(subject);
@@ -2816,6 +2927,14 @@ function showQuizStart(quizContainer, subject, scope = _quizScope) {
 const QUIZ_TYPE_LABEL = { '选择': '单选', '单选': '单选', '多选': '多选', '填空': '填空', '解答': '解答', '证明': '证明', '阅读': '阅读', '完形': '完形', '翻译': '翻译', '新题型': '新题型', '写作': '写作' };
 const QUIZ_TYPE_ICON = { '解答': '📐', '证明': '🔷', '填空': '✏️', '选择': '📋', '单选': '📋', '多选': '📋', '阅读': '📖', '完形': '✏️', '翻译': '📝', '新题型': '📋', '写作': '✍️' };
 
+/** 一页纸题目的考点出处：把 解析 与 原书考点 连起来 */
+function onepagerOriginHTML(q) {
+  if (!q?.pointNo) return '';
+  const point = ONEPAGER_POINTS.find((p) => p.no === q.pointNo);
+  if (!point) return '';
+  return `<div class="exam-quiz-origin">📌 一页纸 · 知识点 ${String(point.no).padStart(3, '0')}「${point.title}」 · P${point.page}</div>`;
+}
+
 /** 解析区 HTML：正确 / 错误 / 主观题参考解析共用 */
 function solutionHTML(q, state) {
   const correctAnswer = String(q.answer ?? '').trim();
@@ -2832,6 +2951,7 @@ function solutionHTML(q, state) {
   }
   return `${banner}
     <div class="exam-quiz-explanation">${head}<strong>解析：</strong>${q.solution || '暂无解析'}</div>
+    ${onepagerOriginHTML(q)}
     ${q.tips ? `<div class="exam-quiz-tips"><strong>💡 提示：</strong>${q.tips}</div>` : ''}`;
 }
 
@@ -2867,25 +2987,33 @@ function renderCurrentQuestion(quizContainer, subject) {
 
   if (objective) {
     const labels = ['A', 'B', 'C', 'D', 'E', 'F'];
-    const correctAnswer = String(q.answer).trim().toUpperCase();
+    const multi = isMultipleChoice(q);
+    const correctLetters = normalizeSelection(q.answer);
+    const selectedLetters = wasAnswered ? normalizeSelection(prev.selectedOption) : [];
     if (optionsEl) {
-      optionsEl.innerHTML = q.options.map((o, i) => {
+      const optionHTML = q.options.map((o, i) => {
         const label = labels[i];
         let cls = 'exam-quiz-option';
         if (wasAnswered) {
-          if (label === correctAnswer) cls += ' is-correct';
-          if (label === prev.selectedOption && !prev.isCorrect) cls += ' is-wrong';
+          if (correctLetters.includes(label)) cls += ' is-correct';
+          if (selectedLetters.includes(label)) cls += correctLetters.includes(label) ? ' is-selected' : ' is-wrong';
         }
         return `<button type="button" class="${cls}" data-option="${label}" ${wasAnswered ? 'disabled' : ''}>
           <span class="exam-quiz-option-letter">${label}</span>
           <span class="exam-quiz-option-text">${o.replace(/^[A-F][.、]\s*/, '')}</span>
         </button>`;
       }).join('');
+      // 多选题支持多选后提交；单选点一下即判分
+      const submitHTML = multi && !wasAnswered
+        ? `<button type="button" class="exam-quiz-submit" data-action="submit-multi" disabled>提交答案（多选题，选出所有正确项）</button>`
+        : '';
+      optionsEl.innerHTML = optionHTML + submitHTML;
       optionsEl.style.display = '';
     }
     revealEl?.classList.add('hidden');
     if (nextBtn) nextBtn.classList.toggle('hidden', !wasAnswered || prev?.isCorrect);
     if (wasAnswered && feedbackEl) {
+      if (multi) removeMultiSubmitButton(quizContainer);
       feedbackEl.innerHTML = solutionHTML(q, prev.isCorrect ? 'correct' : 'wrong');
     }
   } else {
@@ -2961,25 +3089,37 @@ function revealSolution(subject) {
   recordQuizProgress(subject, st);
 }
 
-function handleAnswer(subject, selectedOption) {
+/** 多选题提交后收起提交按钮，避免二次点击 */
+function removeMultiSubmitButton(quizContainer) {
+  quizContainer?.querySelector('.exam-quiz-submit')?.remove();
+}
+
+function handleAnswer(subject, selection) {
   const questions = getFilteredQuestions(subject);
   const st = getQuizState(subject);
   const q = questions[st.index];
   if (!q || st.answered) return;
+
+  const picked = normalizeSelection(selection);
+  if (!picked.length) return;
+  // 多选题必须选够两个才能提交，否则只当是切换选项
+  if (isMultipleChoice(q) && !canSubmitSelection(q, picked)) return;
   st.answered = true;
 
-  const correctAnswer = String(q.answer).trim().toUpperCase();
-  const isCorrect = selectedOption === correctAnswer;
-  st.answers[st.index] = { selectedOption, isCorrect };
+  const isCorrect = isAnswerCorrect(q, picked);
+  st.answers[st.index] = { selectedOption: formatSelection(picked), isCorrect };
 
   const quizContainer = getQuizContainer(subject);
   if (!quizContainer) return;
 
+  const correctLetters = normalizeSelection(q.answer);
+  removeMultiSubmitButton(quizContainer);
   quizContainer.querySelectorAll('.exam-quiz-option').forEach(btn => {
     btn.disabled = true;
     const opt = btn.dataset.option;
-    if (opt === correctAnswer) btn.classList.add('is-correct');
-    if (opt === selectedOption && !isCorrect) btn.classList.add('is-wrong');
+    if (correctLetters.includes(opt)) btn.classList.add('is-correct');
+    if (picked.includes(opt) && !correctLetters.includes(opt)) btn.classList.add('is-wrong');
+    if (picked.includes(opt)) btn.classList.add('is-selected');
   });
 
   const feedbackEl = quizContainer.querySelector('.exam-quiz-feedback');
@@ -3002,7 +3142,7 @@ function handleAnswer(subject, selectedOption) {
     }, 2000);
   } else {
     st.wrongIds.add(q.id);
-    addToMistakeBook(q, subject, selectedOption);
+    addToMistakeBook(q, subject, formatSelection(picked));
     if (feedbackEl) {
       feedbackEl.classList.remove('hidden');
       feedbackEl.innerHTML = solutionHTML(q, 'wrong');
@@ -3432,7 +3572,7 @@ function renderPracticeProgress() {
   }
   updateWrongAnalysis();
 }
-const LOCAL_VERSION = '4.3';
+const LOCAL_VERSION = '4.6';
 const UPDATE_CHECK_URL = 'https://forever322.github.io/kaoyan-app/version.json';
 const DISMISSED_KEY = 'update_dismissed_v';
 const isAndroid = /Android/i.test(navigator.userAgent);

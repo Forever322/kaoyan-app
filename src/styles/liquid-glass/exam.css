@@ -127,6 +127,12 @@ body[data-study-theme='night'] .exam-q-type{color:#d9ff42;background:rgba(217,25
 .exam-quiz-option.is-correct .exam-quiz-option-letter{background:#4a9b6a;color:#fff}
 .exam-quiz-option.is-wrong{border-color:#e07060;background:#fff0ee}
 .exam-quiz-option.is-wrong .exam-quiz-option-letter{background:#e07060;color:#fff}
+/* 多选题勾选中但未提交 */
+.exam-quiz-option.is-selected{border-color:#2f6b50;background:#eef7f1;box-shadow:0 0 0 2px rgba(47,107,80,.15)}
+.exam-quiz-option.is-selected:not(.is-correct):not(.is-wrong) .exam-quiz-option-letter{background:#2f6b50;color:#fff}
+.exam-quiz-submit{width:100%;margin-top:2px;padding:12px 0;color:#fff;border:0;border-radius:14px;background:#2f6b50;font-size:.62rem;font-weight:700;transition:all .15s ease}
+.exam-quiz-submit:disabled{color:#8b9a91;background:#eef2ef;box-shadow:none}
+.exam-quiz-submit:not(:disabled):active{transform:scale(.985);background:#25573f}
 
 /* Feedback */
 .exam-quiz-feedback{margin-bottom:12px;padding:0}
@@ -296,3 +302,68 @@ body[data-study-theme='night'] .exam-paper-exit{color:#d9ff42;border-color:#d9ff
 body[data-study-theme='night'] .exam-reveal-btn{color:#d9ff42;border-color:#d9ff42;background:transparent}
 body[data-study-theme='night'] .exam-quiz-reveal-banner{color:#11233a;background:#7bb9ff}
 body[data-study-theme='night'] .exam-quiz-nav-dot.is-viewed{border-color:#7bb9ff;background:rgba(123,185,255,.15);color:#7bb9ff}
+
+/* ===== 一页纸 · 考点速览 ===== */
+.exam-onepager{margin-top:12px;border:1px solid #e3e9e5;border-radius:18px;background:#fff;overflow:hidden}
+.exam-onepager-toggle{display:flex;gap:10px;align-items:center;width:100%;padding:13px 14px;border:0;background:transparent;text-align:left}
+.exam-onepager-toggle b{display:grid;place-items:center;width:32px;height:32px;flex-shrink:0;border-radius:10px;background:#f0e9df;font-size:.85rem;font-weight:400}
+.exam-onepager-toggle span{display:grid;gap:2px;min-width:0;flex:1}
+.exam-onepager-toggle strong{color:#18201c;font-size:.66rem}
+.exam-onepager-toggle small{color:#000000;font-size:.5rem;line-height:1.4}
+.exam-onepager-arrow{flex-shrink:0;color:#2f6b50;font-size:.54rem;font-style:normal;font-weight:700}
+
+.exam-onepager-body{padding:0 12px 12px;border-top:1px solid #eef2ef}
+.exam-onepager-toolbar{display:grid;gap:8px;padding:10px 0 8px}
+.exam-onepager-filters{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.exam-onepager-filters::-webkit-scrollbar{display:none}
+.exam-onepager-chip{flex:0 0 auto;padding:6px 11px;color:#000000;border:1px solid #dde7e0;border-radius:11px;background:#fff;font-size:.56rem;font-weight:600;white-space:nowrap}
+.exam-onepager-chip.is-active{color:#2f6b50;border-color:#a8d5bc;background:#dcefe3}
+.exam-onepager-search{width:100%;padding:9px 12px;color:#18201c;border:1px solid #dde7e0;border-radius:12px;background:#f8faf9;font-size:.6rem;outline:none}
+.exam-onepager-search:focus{border-color:#a8d5bc;background:#fff}
+
+.exam-onepager-list{display:grid;gap:8px;max-height:64vh;overflow-y:auto;padding-right:2px}
+.exam-onepager-group{border:1px solid #eef2ef;border-radius:14px;background:#fbfcfb}
+.exam-onepager-group-summary{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;cursor:pointer;list-style:none}
+.exam-onepager-group-summary::-webkit-details-marker{display:none}
+.exam-onepager-group-summary span{color:#2f6b50;font-size:.6rem;font-weight:700}
+.exam-onepager-group-summary em{color:#000000;font-size:.5rem;font-style:normal}
+.exam-onepager-cards{display:grid;gap:8px;padding:0 10px 10px}
+
+.exam-onepager-card{padding:10px 12px;border:1px solid #e3e9e5;border-radius:12px;background:#fff}
+.exam-onepager-card-head{display:flex;gap:7px;align-items:flex-start;margin-bottom:6px}
+.exam-onepager-no{flex-shrink:0;padding:2px 6px;border-radius:6px;background:#f0e9df;color:#8a6a2f;font-size:.5rem;font-weight:700}
+.exam-onepager-card-head strong{flex:1;min-width:0;color:#18201c;font-size:.62rem;line-height:1.45}
+.exam-onepager-drill{flex-shrink:0;padding:4px 9px;color:#2f6b50;border:1px solid #a8d5bc;border-radius:9px;background:#f4faf6;font-size:.52rem;font-weight:700}
+.exam-onepager-drill:active{transform:scale(.96);background:#dcefe3}
+.exam-onepager-points{margin:0;padding-left:14px;display:grid;gap:4px}
+.exam-onepager-points li{color:#344139;font-size:.56rem;line-height:1.5}
+.exam-onepager-memo{margin:6px 0 0;padding:6px 9px;border-radius:8px;background:#fff8e1;color:#a66b16;font-size:.52rem;line-height:1.45}
+.exam-onepager-page{display:block;margin-top:5px;color:#8b9a91;font-size:.48rem}
+.exam-onepager-empty{padding:14px 4px;color:#000000;font-size:.56rem;text-align:center}
+
+body[data-study-theme='night'] .exam-onepager{border-color:rgba(194,222,255,.15);background:linear-gradient(135deg,rgba(123,185,255,.12),rgba(33,66,131,.15))}
+body[data-study-theme='night'] .exam-onepager-toggle strong{color:#edf5ff}
+body[data-study-theme='night'] .exam-onepager-toggle small{color:#c8d4eb}
+body[data-study-theme='night'] .exam-onepager-toggle b{background:rgba(217,255,66,.13)}
+body[data-study-theme='night'] .exam-onepager-arrow{color:#d9ff42}
+body[data-study-theme='night'] .exam-onepager-body{border-top-color:rgba(194,222,255,.12)}
+body[data-study-theme='night'] .exam-onepager-chip{color:#c8d4eb;border-color:rgba(194,222,255,.15);background:rgba(123,185,255,.1)}
+body[data-study-theme='night'] .exam-onepager-chip.is-active{color:#11233a;border-color:#d9ff42;background:#d9ff42}
+body[data-study-theme='night'] .exam-onepager-search{color:#edf5ff;border-color:rgba(194,222,255,.15);background:rgba(255,255,255,.06)}
+body[data-study-theme='night'] .exam-onepager-group{border-color:rgba(194,222,255,.12);background:rgba(255,255,255,.04)}
+body[data-study-theme='night'] .exam-onepager-group-summary span{color:#d9ff42}
+body[data-study-theme='night'] .exam-onepager-group-summary em{color:#c8d4eb}
+body[data-study-theme='night'] .exam-onepager-card{border-color:rgba(194,222,255,.12);background:rgba(255,255,255,.05)}
+body[data-study-theme='night'] .exam-onepager-card-head strong{color:#edf5ff}
+body[data-study-theme='night'] .exam-onepager-no{background:rgba(217,255,66,.13);color:#d9ff42}
+body[data-study-theme='night'] .exam-onepager-drill{color:#d9ff42;border-color:#d9ff42;background:transparent}
+body[data-study-theme='night'] .exam-onepager-points li{color:#c8d4eb}
+body[data-study-theme='night'] .exam-onepager-memo{background:rgba(217,255,66,.1);color:#e4f39a}
+body[data-study-theme='night'] .exam-onepager-page,
+body[data-study-theme='night'] .exam-onepager-empty{color:#8fa4bd}
+body[data-study-theme='night'] .exam-quiz-option.is-selected{border-color:#d9ff42;background:rgba(217,255,66,.12);box-shadow:0 0 0 2px rgba(217,255,66,.25)}
+body[data-study-theme='night'] .exam-quiz-submit{color:#11233a;background:#d9ff42}
+body[data-study-theme='night'] .exam-quiz-submit:disabled{color:#7d8da1;background:rgba(194,222,255,.12)}
+
+.exam-quiz-origin{margin-top:6px;padding:7px 12px;border-radius:10px;background:#f0e9df;color:#8a6a2f;font-size:.54rem;line-height:1.45;font-weight:600}
+body[data-study-theme='night'] .exam-quiz-origin{background:rgba(217,255,66,.1);color:#e4f39a}

@@ -3,12 +3,16 @@
  *
  * 题目原文仍保存在 exam-data.js 的三个科目题库里，这里只做按年份切分，
  * 不复制题目内容。历年真题页按「年份 → 科目」取卷，专项练习页取完整题库。
+ *
+ * 政治题库 = 原有 2021—2025 真题题 + 《27考研政治一页纸·知识点手册》改写题，
+ * 后者年份固定为 2026，因此不会进入近三年真题分卷，只在专项练习里出现。
  */
 import {
   SAMPLE_MATH_QUESTIONS,
   SAMPLE_POLITICS_QUESTIONS,
   SAMPLE_ENGLISH_QUESTIONS,
 } from './exam-data.js';
+import { ONEPAGER_QUESTIONS } from './politics-onepager.js';
 
 /** 历年真题页展示的年份，由新到旧 */
 export const RECENT_EXAM_YEARS = ['2025', '2024', '2023'];
@@ -16,7 +20,7 @@ export const RECENT_EXAM_YEARS = ['2025', '2024', '2023'];
 /** 完整题库（全部年份），专项练习使用 */
 export const QUESTION_BANK = {
   math: SAMPLE_MATH_QUESTIONS,
-  politics: SAMPLE_POLITICS_QUESTIONS,
+  politics: [...SAMPLE_POLITICS_QUESTIONS, ...ONEPAGER_QUESTIONS],
   english: SAMPLE_ENGLISH_QUESTIONS,
 };
 
